@@ -1,0 +1,22 @@
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import EditProfileScreen from './EditProfileScreen';
+import { profilesService } from '../services/profiles';
+vi.mock('../services/profiles',()=>({profilesService:{saveTravelProfile:vi.fn()}}));
+let view,onSave,onBack;
+beforeEach(()=>{vi.clearAllMocks();onSave=vi.fn();onBack=vi.fn();act(()=>{view=create(<EditProfileScreen userId="self" userProfile={{name:'Sam',destination:'Bali',start_date:'2027-01-01',end_date:'2027-01-10'}} onSave={onSave} onBack={onBack}/>);});});
+afterEach(()=>act(()=>view.unmount()));
+const save=()=>view.root.findAllByType('button').find(n=>n.children.join('')==='Save').props.onClick();
+it('waits for persistence and retains edits after failure',async()=>{
+ let resolve; profilesService.saveTravelProfile.mockReturnValueOnce(new Promise(yes=>{resolve=yes;}));
+ let request;act(()=>{request=save();save();});
+ expect(profilesService.saveTravelProfile).toHaveBeenCalledTimes(1);expect(onBack).not.toHaveBeenCalled();
+ await act(async()=>{resolve({error:new Error('offline')});await request;});
+ expect(onSave).not.toHaveBeenCalled();expect(onBack).not.toHaveBeenCalled();
+ expect(view.root.findByProps({'aria-label':'Next destination'}).props.value).toBe('Bali');
+ expect(JSON.stringify(view.toJSON())).toMatch(/could not be saved/);
+ profilesService.saveTravelProfile.mockResolvedValueOnce({data:{name:'Sam',destination:'Bali'}});
+ await act(async()=>{await save();});
+ expect(onSave).toHaveBeenCalledWith({name:'Sam',destination:'Bali'});expect(onBack).toHaveBeenCalledTimes(1);
+});

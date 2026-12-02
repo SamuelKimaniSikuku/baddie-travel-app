@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth, useProfile, useMatches } from "./hooks/useSupabase";
-import { isDemo } from "./lib/supabase";
+import { isDemo, configurationMissing } from "./lib/supabase";
 import { T, css } from "./theme";
 import { TRAVELERS } from "./data/mock";
 import AdminDashboard from "./components/AdminDashboard";
@@ -23,6 +23,11 @@ import ResetPasswordScreen from "./screens/ResetPasswordScreen";
 // ══════════════════════════════════════════════════════════════
 
 export default function App() {
+  if (configurationMissing) return <><style>{css}</style><main className="doc-page"><div className="doc-inner"><h1>We’ll be right back.</h1><p>Baddie is temporarily unavailable. Please try again soon.</p></div></main></>;
+  return <ConnectedApp />;
+}
+
+function ConnectedApp() {
   if (typeof window !== "undefined" && window.location.pathname === "/admin") { return <AdminDashboard />; }
   if (typeof window !== "undefined" && window.location.pathname === "/verify") { return <VerifyScreen />; }
   if (typeof window !== "undefined" && window.location.pathname === "/reset-password") { return <><style>{css}</style><ResetPasswordScreen /></>; }
@@ -30,6 +35,7 @@ export default function App() {
   if (typeof window !== "undefined" && window.location.pathname === "/terms") { return <><style>{css}</style><LegalScreen page="terms" /></>; }
   var auth = useAuth();
   var [screen, setScreen] = useState("discover");
+  var [editProfileOnOpen, setEditProfileOnOpen] = useState(false);
   var [demoMatches, setDemoMatches] = useState([TRAVELERS[0], TRAVELERS[2]]);
   var [showMatch, setShowMatch] = useState(null);
   var [activeChat, setActiveChat] = useState(null);
@@ -40,7 +46,7 @@ export default function App() {
   var matchesHook = useMatches(isDemo ? null : userId);
 
   var userProfile = isDemo
-    ? { name:"You", avatar:"😎", vibe:"Adventurous", budget:"Mid-range", interests:["Hiking","Food","Photography"] }
+    ? (profileHook.profile || { name:"You", avatar:"😎", vibe:"Adventurous", budget:"Mid-range", interests:["Hiking","Food","Photography"] })
     : (profileHook.profile || { name: auth.user?.user_metadata?.name || "Traveler", avatar:"😎", email: auth.user?.email || "" });
 
   var matches = isDemo ? demoMatches : (matchesHook.matches || []);
@@ -103,7 +109,7 @@ export default function App() {
         <nav style={{ display:"flex", flexDirection:"column", gap:4 }}>
           {tabs.map(function(tab){
             var active = screen===tab.id;
-            return <button key={tab.id} onClick={function(){setScreen(tab.id)}} style={{
+            return <button key={tab.id} onClick={function(){setEditProfileOnOpen(false);setScreen(tab.id)}} style={{
               display:"flex", alignItems:"center", gap:12, padding:"12px 14px", borderRadius:14, cursor:"pointer",
               border:"none", textAlign:"left", background: active ? "linear-gradient(135deg,"+T.flame+"22,"+T.sunset+"14)" : "transparent",
               color: active ? T.white : T.ash, fontSize:14, fontWeight: active?700:500 }}>
@@ -140,22 +146,23 @@ export default function App() {
           </div>
         </div>
 
+        {isDemo && <p role="status" style={{padding:12,fontSize:13,color:T.gold}}>Local demo · Sample travelers, no real accounts.</p>}
         {/* Keyed wrapper so switching tabs gets a quick cross-fade. */}
         <div key={screen} style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", animation:"fadeIn 0.22s ease" }}>
-          {screen==="discover" && <DiscoverScreen onMatch={handleMatch} matches={matches} userId={userId} userProfile={userProfile} />}
+          {screen==="discover" && <DiscoverScreen onMatch={handleMatch} matches={matches} userId={userId} userProfile={userProfile} onProfile={function(){setEditProfileOnOpen(true);setScreen("profile")}} onPlanTrip={function(){setScreen("trips")}} />}
           {screen==="chats" && <ChatsListScreen matches={matches} userId={userId} onOpenChat={setActiveChat} />}
           {screen==="trips" && <TripsScreen matches={matches} userId={userId} />}
-          {screen==="profile" && <ProfileScreen matchCount={matches.length} userId={userId} userProfile={userProfile} onSignOut={handleSignOut} onProfileUpdate={function(updated){ /* future: sync to Supabase */ }} />}
+          {screen==="profile" && <ProfileScreen initialEdit={editProfileOnOpen} matchCount={matches.length} userId={userId} userProfile={userProfile} onSignOut={handleSignOut} onProfileUpdate={profileHook.syncProfile} />}
         </div>
 
         {/* Mobile bottom nav (hidden on desktop) */}
         <div className="app-bottomnav" style={{ display:"flex", borderTop:"1px solid "+T.glass, background:"linear-gradient(to top,"+T.ink+","+T.midnight+")", padding:"7px 8px 10px" }}>
           {tabs.map(function(tab){
-            return <button key={tab.id} onClick={function(){setScreen(tab.id)}} style={{
+            return <button key={tab.id} onClick={function(){setEditProfileOnOpen(false);setScreen(tab.id)}} style={{
               flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:2,
               background:"none", border:"none", cursor:"pointer", color:screen===tab.id?T.flame:T.ash }}>
               <span style={{ fontSize:18, transform:screen===tab.id?"scale(1.12)":"scale(1)", transition:"transform 0.2s" }}>{tab.icon}</span>
-              <span style={{ fontSize:9, fontWeight:screen===tab.id?600:400 }}>{tab.label}</span>
+              <span style={{ fontSize:12, fontWeight:screen===tab.id?600:400 }}>{tab.label}</span>
               {screen===tab.id && <div style={{ width:4, height:4, borderRadius:"50%", background:T.flame, marginTop:-1 }} />}
             </button>;
           })}

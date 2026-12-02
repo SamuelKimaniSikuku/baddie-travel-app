@@ -285,3 +285,25 @@ profiles ──┐
 ## 📄 License
 
 MIT
+
+
+## December 2026 launch update
+
+The production site deploys from `main` through its existing Vercel integration.
+Apply `20261202133221_launch_access_controls.sql` before deploying this release.
+It saves profile and destination edits in one transaction, restricts trip-member
+inserts to the creator, removes access to unused privileged RPCs, and deactivates
+synthetic seed travel plans without deleting accounts. Do not run
+`supabase/seed/seed_travelers.sql` against production; those profiles are fictional.
+
+Discovery only includes active plans whose end date has not passed. A quiet
+community shows an invitation to add travel plans, not fabricated matches.
+Local development without backend configuration uses a clearly labeled demo;
+production without configuration shows an unavailable screen instead of demo data.
+
+Validation: `npm test`, `npm run build`, production-dependency audit, responsive
+browser checks, and an isolated PostgreSQL test of the migration (atomic profile
+save, rollback on invalid dates, one active plan, owner/outsider trip access,
+online-status ownership, and anonymous access). No test accounts were created in
+production. Email delivery and a complete two-user production journey still need
+an owner-led acceptance test before a broad promotional launch.

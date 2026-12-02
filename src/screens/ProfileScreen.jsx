@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { T } from "../theme";
 import Glass from "../ui/Glass";
 import VerifiedBadge from "../ui/VerifiedBadge";
@@ -9,12 +9,13 @@ import { NotificationsScreen, PrivacyScreen, AppearanceScreen, HelpScreen } from
 import { useTrips } from "../hooks/useSupabase";
 import { isDemo } from "../lib/supabase";
 
-export default function ProfileScreen({ matchCount, userId, userProfile, onSignOut, onProfileUpdate }) {
-  var [editMode, setEditMode] = useState(false);
+export default function ProfileScreen({ matchCount, userId, userProfile, onSignOut, onProfileUpdate, initialEdit = false }) {
+  var [editMode, setEditMode] = useState(initialEdit);
   var [showMedia, setShowMedia] = useState(false);
   var [sub, setSub] = useState(null);          // "notifications" | "privacy" | "appearance" | "help"
   var [showPaywall, setShowPaywall] = useState(false);
   var [localProfile, setLocalProfile] = useState(userProfile);
+  useEffect(function(){ setLocalProfile(userProfile); }, [userProfile]);
   var tripsHook = useTrips(isDemo ? null : userId);
   var trips = tripsHook.trips || [];
   var tripCount = isDemo ? (localProfile?.trip_count || 0) : trips.length;
@@ -24,7 +25,7 @@ export default function ProfileScreen({ matchCount, userId, userProfile, onSignO
 
   var displayName = localProfile?.name || "You";
   var displayAvatar = localProfile?.avatar || "😎";
-  var displayEmail = localProfile?.email || userProfile?.email || "explorer@baddie.app";
+  var displayEmail = localProfile?.email || userProfile?.email || "";
   var displayBio = localProfile?.bio || "";
   var displayCity = localProfile?.city || "";
   var displayDest = localProfile?.destination || "";
@@ -40,8 +41,9 @@ export default function ProfileScreen({ matchCount, userId, userProfile, onSignO
   if (editMode) {
     return <EditProfileScreen
       userProfile={localProfile}
+      userId={userId}
       onSave={handleSave}
-      onBack={function(updated){ if(updated) handleSave(updated); setEditMode(false); }}
+      onBack={function(){ setEditMode(false); }}
     />;
   }
 
@@ -122,14 +124,14 @@ export default function ProfileScreen({ matchCount, userId, userProfile, onSignO
       { icon:"🎨", label:"Appearance", action: function(){ setSub("appearance"); } },
       { icon:"❓", label:"Help", action: function(){ setSub("help"); } },
     ].map(function(item, i){
-      return <div key={i} onClick={item.action || undefined} style={{
+      return <button key={i} aria-label={item.label} onClick={item.action || undefined} style={{ width:"100%", border:0, textAlign:"left",
         display:"flex", alignItems:"center", gap:12, padding:"13px 14px", borderRadius:12, cursor: item.action ? "pointer" : "default",
         background: item.action ? "transparent" : "transparent",
         transition:"background 0.15s" }}>
         <span style={{ fontSize:16 }}>{item.icon}</span>
         <span style={{ fontSize:13, fontWeight:500, color: item.action ? T.white : T.ash }}>{item.label}</span>
         <span style={{ marginLeft:"auto", color: item.action ? T.coral : T.slate }}>›</span>
-      </div>;
+      </button>;
     })}
 
     <button onClick={onSignOut} style={{ width:"100%", marginTop:16, padding:13, borderRadius:14, border:"1px solid "+T.rose+"33", background:T.rose+"11", color:T.rose, fontSize:13, fontWeight:500, cursor:"pointer" }}>Sign Out</button>

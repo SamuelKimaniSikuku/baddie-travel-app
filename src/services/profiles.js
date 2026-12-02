@@ -4,6 +4,7 @@
 
 import { supabase, isDemo, getStorageUrl } from '../lib/supabase';
 import { calcCompatibility } from '../lib/compatibility';
+import { todayLocal, formatTravelDates } from '../lib/travel-dates';
 
 // Demo data for offline mode
 const DEMO_PROFILES = [
@@ -23,10 +24,25 @@ class ProfilesService {
 
     const { data, error } = await supabase
       .from('profiles')
-      .select('*')
+      .select('*, destinations(destination, destination_emoji, start_date, end_date, is_active, created_at)')
       .eq('id', userId)
       .single();
-    return { data, error };
+    const plan = data?.destinations?.filter(d => d.is_active).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    return { data: data ? { ...data, destination: plan?.destination || '', start_date: plan?.start_date || '', end_date: plan?.end_date || '', dates: formatTravelDates(plan?.start_date, plan?.end_date) } : null, error };
+  }
+
+  // Save the profile and its discoverable travel plan in one transaction.
+  async saveTravelProfile(userId, updates) {
+    if (isDemo) return { data: { ...updates, id: userId }, error: null };
+    const { name, bio, city, avatar, vibe, budget, interests, destination, start_date, end_date } = updates;
+    const { error } = await supabase.rpc('save_travel_profile', {
+      profile_data: { name, bio, city, avatar, vibe, budget, interests },
+      travel_destination: destination.trim(),
+      travel_start: start_date || null,
+      travel_end: end_date || null,
+    });
+    if (error) return { data: null, error };
+    return { data: { ...updates, id: userId, dates: formatTravelDates(start_date, end_date) }, error: null };
   }
 
   // Update profile
@@ -92,10 +108,11 @@ class ProfilesService {
     // PostgREST `in` takes a literal value list, not a subquery — so we fetch
     // the IDs to exclude first, then filter. RLS lets users read their own
     // swipes and blocks, so these run under the anon key.
-    const [{ data: swiped }, { data: blocked }] = await Promise.all([
+    const [{ data: swiped, error: swipeError }, { data: blocked, error: blockError }] = await Promise.all([
       supabase.from('swipes').select('swiped_id').eq('swiper_id', userId),
       supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
     ]);
+    if (swipeError || blockError) return { data: null, error: swipeError || blockError };
 
     const excludeIds = [
       userId,
@@ -110,6 +127,7 @@ class ProfilesService {
         destinations!inner(destination, destination_emoji, date_display, start_date, end_date)
       `)
       .eq('destinations.is_active', true)
+      .gte('destinations.end_date', todayLocal())
       .order('last_seen', { ascending: false })
       .range(offset, offset + limit - 1);
 
