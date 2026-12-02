@@ -1,0 +1,23 @@
+.discover-screen{flex:1;min-height:0;overflow:auto;padding:28px 24px;display:flex;flex-direction:column;gap:22px;}
+.discover-header{width:100%;max-width:620px;margin:0 auto;}
+.discover-kicker{display:block;color:#ffab8b;font-size:12px;line-height:1.6;letter-spacing:.11em;text-transform:uppercase;font-weight:600;}
+.discover-header h1{font:700 clamp(25px,3vw,34px)/1.2 'Fraunces',serif;margin-top:8px;}
+.discover-feedback{font-size:14px;line-height:1.6;color:#ffb4a1;max-width:480px;margin:auto;text-align:center;}
+.discover-empty{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;padding:32px;gap:28px;}
+.discover-empty-image{height:240px;min-height:180px;position:relative;border-radius:20px;overflow:hidden;background:#173142;}
+.discover-empty-image::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent,#07101bc9);}
+.discover-empty-image img{width:100%;height:100%;object-fit:cover;object-position:center 42%;}
+.discover-empty-image span{position:absolute;bottom:22px;left:24px;right:24px;z-index:1;font-size:14px;}
+.discover-empty-copy{max-width:560px;}
+.discover-empty-copy h1{font:700 clamp(32px,4vw,48px)/1.1 'Fraunces',serif;letter-spacing:-.03em;margin:12px 0 18px;}
+.discover-empty-copy em{color:#ffb298;}
+.discover-empty-copy p,.discover-state p{font-size:16px;line-height:1.8;color:#b4b3c6;}
+.discover-empty-actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 16px;}
+.discover-primary,.discover-secondary{min-height:48px;padding:12px 20px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;}
+.discover-primary{background:linear-gradient(110deg,#ff8972,#ffae7c);color:#20151b;border:0;}
+.discover-secondary{background:transparent;color:#e8e8f0;border:1px solid #454456;}
+.discover-text-link{min-height:44px;background:transparent;color:#ffab8b;border:0;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;}
+.discover-empty-copy .discover-note{font-size:13px;border-top:1px solid #ffffff16;margin-top:22px;padding-top:20px;}
+.discover-state{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:32px;gap:18px;}
+.discover-state h1{font:700 32px/1.2 'Fraunces',serif;}
+@media(max-width:600px){.discover-screen{padding:10px 16px 24px;}.discover-empty{padding:16px 20px 28px;gap:24px;}.discover-empty-image{height:170px;min-height:170px;}.discover-empty-copy h1{font-size:34px;}.discover-empty-actions>*{flex:1;}.discover-empty-image span{font-size:13px;}}

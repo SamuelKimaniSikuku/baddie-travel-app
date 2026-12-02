@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { T } from "../theme";
+import { profilesService } from "../services/profiles";
+import { todayLocal, travelDateIssue } from "../lib/travel-dates";
 import { nameIssue } from "../lib/moderation";
 
 var AVATARS = ["😎","🧕","👨🏾","👩🏻","👨🏽","👩🏽","🧑🏻","👩🏾","🧔","👱","🧑‍🦱","🧑‍🦰","🏄","🧗","🤿","🧘"];
-var VIBES = ["Adventurous","Cultural","Creative","Extreme","Social","Relaxed","Spontaneous","Luxury"];
+var VIBES = ["Adventurous","Cultural","Creative","Extreme","Social","Relaxed"];
 var BUDGETS = ["Budget","Mid-range","Flexible","Luxury"];
 var ALL_INTERESTS = ["Hiking","Food","Photography","Yoga","Music","Art","Nightlife","History","Beaches","Mountains","Camping","Surfing","Diving","Architecture","Markets","Coffee","Motorbikes","Wildlife","Sailing","Trekking"];
 
-export default function EditProfileScreen({ userProfile, onSave, onBack }) {
+export default function EditProfileScreen({ userProfile, userId, onSave, onBack }) {
   var [name, setName] = useState(userProfile?.name || "");
   var [bio, setBio] = useState(userProfile?.bio || "");
   var [city, setCity] = useState(userProfile?.city || "");
@@ -16,8 +18,11 @@ export default function EditProfileScreen({ userProfile, onSave, onBack }) {
   var [budget, setBudget] = useState(userProfile?.budget || "Mid-range");
   var [interests, setInterests] = useState(userProfile?.interests || []);
   var [destination, setDestination] = useState(userProfile?.destination || "");
-  var [dates, setDates] = useState(userProfile?.dates || "");
-  var [saved, setSaved] = useState(false);
+  var [startDate, setStartDate] = useState(userProfile?.start_date || "");
+  var [endDate, setEndDate] = useState(userProfile?.end_date || "");
+  var [saveError, setSaveError] = useState("");
+  var [saving, setSaving] = useState(false);
+  var pending = useRef(false);
   var [nameErr, setNameErr] = useState("");
 
   function toggleInterest(interest) {
@@ -26,35 +31,50 @@ export default function EditProfileScreen({ userProfile, onSave, onBack }) {
     });
   }
 
-  function save() {
-    var issue = nameIssue(name);
+  async function save() {
+    if (pending.current) return;
+    var issue = name.trim() ? nameIssue(name) : 'Please enter your name.';
     if (issue) { setNameErr(issue); return; }
     setNameErr("");
-    var updated = { name, bio, city, avatar, vibe, budget, interests, destination, dates };
-    onSave(updated);
-    setSaved(true);
-    setTimeout(function(){ setSaved(false); onBack(updated); }, 1000);
+    var dateIssue = travelDateIssue(destination, startDate, endDate);
+    if (dateIssue) { setSaveError(dateIssue); return; }
+    pending.current = true;
+    setSaving(true);
+    setSaveError("");
+    try {
+      var updated = { name: name.trim(), bio, city, avatar, vibe, budget, interests, destination: destination.trim(), start_date: startDate, end_date: endDate };
+      var result = await profilesService.saveTravelProfile(userId, updated);
+      if (result.error) throw result.error;
+      onSave(result.data);
+      onBack(result.data);
+    } catch (error) {
+      setSaveError('Your changes could not be saved. Check your connection and try again.');
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   }
 
   var inputSt = { width:"100%", padding:"12px 14px", borderRadius:12, border:"1px solid "+T.glassBorder,
-    background:T.glass, color:T.white, fontSize:13, outline:"none", marginBottom:10 };
-  var labelSt = { fontSize:10, color:T.ash, textTransform:"uppercase", letterSpacing:2, marginBottom:7, display:"block" };
+    background:T.glass, color:T.white, fontSize:16, outline:"none", marginBottom:10 };
+  var labelSt = { fontSize:12, color:T.mist, textTransform:"uppercase", letterSpacing:2, marginBottom:7, display:"block" };
 
   return <div className="app-overlay" style={{ zIndex:60, background:T.midnight, animation:"fadeIn 0.2s ease" }}>
    <div className="app-panel" style={{ background:T.midnight, animation:"slideInR 0.25s ease" }}>
     {/* Header */}
     <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"14px 16px 10px",
       borderBottom:"1px solid "+T.glass, flexShrink:0 }}>
-      <button onClick={function(){ onBack(null); }} style={{ background:"none", border:"none", color:T.mist, fontSize:20, cursor:"pointer" }}>←</button>
+      <button aria-label="Back to profile" disabled={saving} onClick={function(){ onBack(null); }} style={{ background:"none", border:"none", color:T.mist, fontSize:20, cursor:"pointer" }}>←</button>
       <h2 style={{ fontFamily:"'Fraunces',serif", fontSize:18, fontWeight:700 }}>Edit Profile</h2>
-      <button onClick={save} style={{ padding:"7px 18px", borderRadius:20, border:"none",
-        background: saved ? T.mint : "linear-gradient(135deg,"+T.flame+","+T.sunset+")",
+      <button onClick={save} disabled={saving} style={{ padding:"7px 18px", borderRadius:20, border:"none",
+        background: "linear-gradient(135deg,"+T.flame+","+T.sunset+")",
         color:T.white, fontSize:12, fontWeight:600, cursor:"pointer", transition:"background 0.3s" }}>
-        {saved ? "Saved ✓" : "Save"}
+        {saving ? "Saving…" : "Save"}
       </button>
     </div>
 
     <div style={{ flex:1, overflow:"auto", padding:"16px 16px 32px" }}>
+      {saveError && <p role="alert" style={{color:T.coral,fontSize:14,lineHeight:1.6,marginBottom:16}}>{saveError}</p>}
       {/* Avatar picker */}
       <div style={{ textAlign:"center", marginBottom:24 }}>
         <div style={{ width:80, height:80, borderRadius:"50%", border:"3px solid "+T.flame, background:T.charcoal,
@@ -74,22 +94,25 @@ export default function EditProfileScreen({ userProfile, onSave, onBack }) {
        {/* Left column — the basics */}
        <div>
         <span style={labelSt}>Your name</span>
-        <input value={name} onChange={function(e){setName(e.target.value); if(nameErr) setNameErr("");}} placeholder="Your name"
+        <input aria-label="Your name" value={name} onChange={function(e){setName(e.target.value); if(nameErr) setNameErr("");}} placeholder="Your name"
           style={{...inputSt, borderColor: nameErr ? T.rose : T.glassBorder}} />
         {nameErr && <p style={{ color:T.rose, fontSize:11, marginTop:-4, marginBottom:10 }}>⚠️ {nameErr}</p>}
 
         <span style={labelSt}>Your city</span>
-        <input value={city} onChange={function(e){setCity(e.target.value)}} placeholder="Where are you based?" style={inputSt} />
+        <input aria-label="Your city" value={city} onChange={function(e){setCity(e.target.value)}} placeholder="Where are you based?" style={inputSt} />
 
         <span style={labelSt}>Bio</span>
-        <textarea value={bio} onChange={function(e){setBio(e.target.value)}} placeholder="Tell other travelers about yourself..."
+        <textarea aria-label="Bio" value={bio} onChange={function(e){setBio(e.target.value)}} placeholder="Tell other travelers about yourself..."
           rows={3} style={{...inputSt, resize:"none", lineHeight:1.5}} />
 
         <span style={labelSt}>Next destination</span>
-        <input value={destination} onChange={function(e){setDestination(e.target.value)}} placeholder="e.g. Bali, Tokyo, Morocco" style={inputSt} />
+        <input aria-label="Next destination" value={destination} onChange={function(e){setDestination(e.target.value)}} placeholder="e.g. Bali, Tokyo, Morocco" style={inputSt} />
 
-        <span style={labelSt}>Travel dates</span>
-        <input value={dates} onChange={function(e){setDates(e.target.value)}} placeholder="e.g. Mar 15 – Apr 2" style={inputSt} />
+        <label htmlFor="travel-start" style={labelSt}>Departure date</label>
+        <input id="travel-start" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} style={inputSt} />
+        <label htmlFor="travel-end" style={labelSt}>Return date</label>
+        <input id="travel-end" type="date" min={startDate > todayLocal() ? startDate : todayLocal()} value={endDate} onChange={e => setEndDate(e.target.value)} style={inputSt} />
+        <p style={{fontSize:13,color:T.mist,lineHeight:1.6,marginBottom:20}}>Your destination and dates appear to other travelers in Discover. Leave them blank to keep your plans private.</p>
        </div>
 
        {/* Right column — preferences */}
@@ -134,11 +157,11 @@ export default function EditProfileScreen({ userProfile, onSave, onBack }) {
       </div>
 
       {/* Save button */}
-      <button onClick={save} style={{ width:"100%", padding:"14px", borderRadius:14, border:"none",
-        background: saved ? "linear-gradient(135deg,"+T.mint+","+T.lime+")" : "linear-gradient(135deg,"+T.flame+","+T.sunset+")",
-        color: saved ? T.midnight : T.white, fontSize:14, fontWeight:600, cursor:"pointer",
+      <button onClick={save} disabled={saving} style={{ width:"100%", padding:"14px", borderRadius:14, border:"none",
+        background: "linear-gradient(135deg,"+T.flame+","+T.sunset+")",
+        color:T.white, fontSize:14, fontWeight:600, cursor:"pointer",
         boxShadow:"0 4px 24px "+T.flame+"44", transition:"all 0.3s", marginTop:8 }}>
-        {saved ? "✓ Profile Saved!" : "Save Profile ✈️"}
+        {saving ? "Saving…" : "Save profile"}
       </button>
     </div>
    </div>

@@ -12,29 +12,17 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'YOUR_SUPABASE_URL';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const configured = !!supabaseUrl && /^https?:\/\//.test(supabaseUrl) && !!supabaseAnonKey;
+// A missing deployment setting must never silently sign visitors into fake accounts.
+export const isDemo = !configured && import.meta.env.DEV;
+export const configurationMissing = !configured && !isDemo;
 
-if (supabaseUrl === 'YOUR_SUPABASE_URL') {
-  console.warn(
-    '⚠️  Baddie: Running in DEMO mode. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable live backend.'
-  );
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: true,
-  },
-  realtime: {
-    params: {
-      eventsPerSecond: 10,
-    },
-  },
+export const supabase = createClient(configured ? supabaseUrl : 'http://127.0.0.1:54321', configured ? supabaseAnonKey : 'local-demo-only', {
+  auth: { autoRefreshToken: configured, persistSession: configured, detectSessionInUrl: configured },
+  realtime: { params: { eventsPerSecond: 10 } },
 });
-
-export const isDemo = supabaseUrl === 'YOUR_SUPABASE_URL';
 
 // Helper to get public URL for storage
 export function getStorageUrl(bucket, path) {

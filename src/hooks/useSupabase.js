@@ -50,7 +50,7 @@ export function useProfile(userId) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) { setProfile(null); setLoading(false); return; }
     setLoading(true);
     profilesService.getMyProfile(userId).then(({ data, error }) => {
       setProfile(data);
@@ -69,34 +69,64 @@ export function useProfile(userId) {
     return profilesService.uploadAvatar(userId, file);
   }, [userId]);
 
-  return { profile, loading, error, updateProfile, uploadAvatar };
+  return { profile, loading, error, updateProfile, uploadAvatar, syncProfile: (updated) => setProfile(prev => ({ ...prev, ...updated })) };
 }
 
 // ── Discovery Hook ──
 export function useDiscovery(userId) {
   const [travelers, setTravelers] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!userId);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const generation = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const request = ++generation.current;
+    if (!userId) { setTravelers([]); setLoading(false); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await profilesService.discoverTravelers(userId);
+      if (request !== generation.current) return;
+      if (result.error) throw result.error;
+      setTravelers(result.data || []);
+      setCurrentIndex(0);
+    } catch (failure) {
+      if (request === generation.current) setError('We couldn’t load travelers. Check your connection and try again.');
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
-    if (!userId) return;
-    profilesService.discoverTravelers(userId).then(({ data }) => {
-      setTravelers(data || []);
-      setLoading(false);
-    });
-  }, [userId]);
+    setTravelers([]);
+    setCurrentIndex(0);
+    refresh();
+    return () => { generation.current++; };
+  }, [refresh]);
 
   const swipe = useCallback(async (swipedId, action) => {
-    const result = await matchingService.swipe(userId, swipedId, action);
-    setCurrentIndex(prev => prev + 1);
-    return result;
+    if (pending.current) return { error: new Error('Already saving') };
+    pending.current = true;
+    setSaving(true);
+    const request = generation.current;
+    try {
+      const result = await matchingService.swipe(userId, swipedId, action);
+      if (!result.error && request === generation.current) setCurrentIndex(prev => prev + 1);
+      return result;
+    } catch (error) {
+      return { error };
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   }, [userId]);
 
-  const currentTraveler = travelers[currentIndex] || null;
-  const nextTraveler = travelers[currentIndex + 1] || null;
-  const hasMore = currentIndex < travelers.length;
-
-  return { travelers, currentTraveler, nextTraveler, hasMore, loading, swipe, currentIndex };
+  return { travelers, currentTraveler: travelers[currentIndex] || null,
+    nextTraveler: travelers[currentIndex + 1] || null,
+    hasMore: currentIndex < travelers.length, loading, error, saving, refresh, swipe, currentIndex };
 }
 
 // ── Conversations Hook ──
